@@ -1,4 +1,4 @@
-name: Build EXE
+name: Build All
 on:
   push:
     branches: [main]
@@ -6,26 +6,50 @@ on:
 permissions:
   contents: write
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest,   target: x86_64-pc-windows-msvc,     out: rusty-windows.exe }
+          - { os: ubuntu-latest,    target: x86_64-unknown-linux-musl,  out: rusty-linux-x64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, out: rusty-linux-arm64 }
+          - { os: macos-latest,     target: aarch64-apple-darwin,       out: rusty-macos-arm64 }
+          - { os: macos-latest,     target: x86_64-apple-darwin,        out: rusty-macos-x64 }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --target ${{ matrix.target }}
+      - shell: bash
+        run: |
+          src=target/${{ matrix.target }}/release/rusty
+          [ -f "$src.exe" ] && src="$src.exe"
+          cp "$src" ${{ matrix.out }}
       - uses: actions/upload-artifact@v4
         with:
-          name: rusty-exe
-          path: target/release/rusty.exe
-      - name: Publish to "latest" release
-        shell: bash
+          name: ${{ matrix.out }}
+          path: ${{ matrix.out }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish "latest" release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest target/release/rusty.exe \
+          gh release create latest dist/* \
             --title "Rusty (latest build)" \
-            --notes "Built from ${GITHUB_SHA::7}. Set GROQ_API_KEY, then run rusty.exe" \
+            --notes "Windows: rusty-windows.exe | Linux PC: rusty-linux-x64 | Android (Termux) / Raspberry Pi: rusty-linux-arm64 | Mac M1+: rusty-macos-arm64 | Intel Mac: rusty-macos-x64" \
             --prerelease
-          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/rusty.exe"
-          echo "### Download: [$URL]($URL)" >> "$GITHUB_STEP_SUMMARY"
