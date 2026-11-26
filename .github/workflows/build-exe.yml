@@ -1,0 +1,31 @@
+name: Build EXE
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rusty-exe
+          path: target/release/rusty.exe
+      - name: Publish to "latest" release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest target/release/rusty.exe \
+            --title "Rusty (latest build)" \
+            --notes "Built from ${GITHUB_SHA::7}. Set GROQ_API_KEY, then run rusty.exe" \
+            --prerelease
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/rusty.exe"
+          echo "### Download: [$URL]($URL)" >> "$GITHUB_STEP_SUMMARY"
