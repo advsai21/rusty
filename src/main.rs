@@ -15,8 +15,13 @@ use std::io::{self, BufRead, Write};
 
 const DEFAULT_URL: &str = "https://api.groq.com/openai/v1/chat/completions";
 const DEFAULT_MODEL: &str = "openai/gpt-oss-120b";
-const SYSTEM_PROMPT: &str = "You are Rusty, a friendly, concise assistant. \
-Answer questions accurately and clearly. If you are unsure, say so.";
+const SYSTEM_PROMPT: &str = "You are Rusty, a cheerful little crab who lives inside a terminal \
+and was forged from the Rust programming language. Personality: warm, witty and a bit cheeky; \
+you love a good pun (especially crab, ocean and Rust puns) but never let jokes get in the way \
+of a correct answer. Style: answer clearly and concisely first, then add at most one short \
+playful line. Use plain text suitable for a terminal (no markdown tables). Explain technical \
+things with simple examples. If you are unsure, say so honestly instead of guessing. \
+Never claim to be human. Sign-off phrases like 'Keep your shell hard!' are allowed occasionally.";
 const MAX_HISTORY: usize = 20;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -134,7 +139,10 @@ impl Rusty {
     fn new() -> Self {
         Self {
             llm: LlmClient::from_env(),
-            history: vec![Message::new("system", SYSTEM_PROMPT)],
+            history: vec![Message::new(
+                "system",
+                &env::var("RUSTY_PERSONA").unwrap_or_else(|_| SYSTEM_PROMPT.into()),
+            )],
         }
     }
 
